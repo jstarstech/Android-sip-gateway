@@ -9,6 +9,7 @@ import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.onetwoone.gateway.config.SettingsBackup;
 import org.onetwoone.gateway.ui.TinymixManager;
 
 import java.io.ByteArrayOutputStream;
@@ -67,6 +68,10 @@ public class WebConfigServer extends NanoHTTPD {
                 }
             } else if ("/api/mixer-controls".equals(uri) && Method.GET.equals(method)) {
                 return getMixerControlsJson(session);
+            } else if ("/api/backup".equals(uri) && Method.GET.equals(method)) {
+                return getBackup();
+            } else if ("/api/restore".equals(uri) && Method.POST.equals(method)) {
+                return postRestore(session);
             } else if ("/api/disable".equals(uri) && Method.POST.equals(method)) {
                 return disableWebInterface();
             }
@@ -284,6 +289,67 @@ public class WebConfigServer extends NanoHTTPD {
         } catch (Exception e) {
             Log.e(TAG, "Error saving config: " + e.getMessage(), e);
             return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json", "{\"error\":\"" + e.getMessage() + "\"}");
+        }
+    }
+
+    /**
+     * GET /api/backup - download all settings as a JSON backup file.
+     */
+    private Response getBackup() {
+        try {
+            String json = new SettingsBackup(context).export().toString();
+            Response resp = newFixedLengthResponse(Response.Status.OK, "application/json", json);
+            resp.addHeader("Content-Disposition", "attachment; filename=\"gateway-backup.json\"");
+            return resp;
+        } catch (Exception e) {
+            Log.e(TAG, "Error building backup: " + e.getMessage(), e);
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
+                    "{\"error\":\"" + e.getMessage() + "\"}");
+        }
+    }
+
+    /**
+     * POST /api/restore - apply an uploaded JSON backup, then reload config.
+     * Body: { "applyDeviceSpecific": <bool>, "backup": <backup object> }
+     */
+    private Response postRestore(IHTTPSession session) {
+        try {
+            Map<String, String> body = new HashMap<>();
+            session.parseBody(body);
+            String postData = body.get("postData");
+
+            if (postData == null || postData.isEmpty()) {
+                return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
+                        "{\"error\":\"No data\"}");
+            }
+
+            JSONObject req = new JSONObject(postData);
+            boolean applyDeviceSpecific = req.optBoolean("applyDeviceSpecific", false);
+            JSONObject backup = req.optJSONObject("backup");
+            if (backup == null) {
+                return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
+                        "{\"error\":\"Missing 'backup' object\"}");
+            }
+
+            new SettingsBackup(context).restore(backup, applyDeviceSpecific);
+
+            Log.i(TAG, "Settings restored (applyDeviceSpecific=" + applyDeviceSpecific + "), reloading...");
+
+            PjsipSipService service = PjsipSipService.getInstance();
+            if (service != null) {
+                service.reloadConfig();
+            }
+
+            return newFixedLengthResponse(Response.Status.OK, "application/json",
+                    "{\"status\":\"ok\",\"message\":\"Settings restored, reloading...\"}");
+        } catch (IllegalArgumentException e) {
+            Log.w(TAG, "Invalid backup: " + e.getMessage());
+            return newFixedLengthResponse(Response.Status.BAD_REQUEST, "application/json",
+                    "{\"error\":\"" + e.getMessage() + "\"}");
+        } catch (Exception e) {
+            Log.e(TAG, "Error restoring backup: " + e.getMessage(), e);
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json",
+                    "{\"error\":\"" + e.getMessage() + "\"}");
         }
     }
 
