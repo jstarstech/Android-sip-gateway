@@ -200,6 +200,74 @@ async function disableInterface() {
     }
 }
 
+// Export settings to a downloadable JSON file
+async function exportConfig() {
+    showStatus('Exporting...', 'loading');
+    try {
+        const resp = await fetch('/api/backup');
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showStatus(err.error || 'Export failed', 'error');
+            return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'gateway-backup.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showStatus('Settings exported', 'success');
+    } catch (e) {
+        showStatus('Export failed: ' + e.message, 'error');
+    }
+}
+
+// Import settings from a chosen JSON file
+async function importConfig() {
+    const fileInput = document.getElementById('importFile');
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) {
+        showStatus('Choose a backup file first', 'error');
+        return;
+    }
+
+    const applyDeviceSpecific = document.getElementById('applyDeviceSpecific').checked;
+    if (!confirm('Import will overwrite current settings. Continue?')) {
+        return;
+    }
+
+    showStatus('Importing...', 'loading');
+    try {
+        const text = await file.text();
+        let backup;
+        try {
+            backup = JSON.parse(text);
+        } catch (e) {
+            showStatus('Not a valid JSON file', 'error');
+            return;
+        }
+
+        const resp = await fetch('/api/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ applyDeviceSpecific, backup })
+        });
+        const result = await resp.json();
+
+        if (result.status === 'ok') {
+            showStatus(result.message || 'Settings restored', 'success');
+            loadConfig(); // repopulate the form with the restored values
+        } else {
+            showStatus(result.error || 'Import failed', 'error');
+        }
+    } catch (e) {
+        showStatus('Import failed: ' + e.message, 'error');
+    }
+}
+
 // Toggle password visibility
 function togglePassword() {
     const pwd = document.getElementById('sip_password');
@@ -230,6 +298,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('configForm').addEventListener('submit', saveConfig);
     document.getElementById('disableBtn').addEventListener('click', disableInterface);
     document.getElementById('togglePwd').addEventListener('click', togglePassword);
+
+    // Backup / restore
+    document.getElementById('exportBtn').addEventListener('click', exportConfig);
+    document.getElementById('importBtn').addEventListener('click', importConfig);
 
     // Mute preset change handler
     document.getElementById('mute_preset').addEventListener('change', updateCustomSection);
