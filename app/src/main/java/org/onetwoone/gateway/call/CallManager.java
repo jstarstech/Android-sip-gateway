@@ -17,8 +17,6 @@ import org.onetwoone.gateway.config.GatewayConfig;
 import org.pjsip.pjsua2.*;
 
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Manages call coordination between SIP and GSM.
@@ -36,7 +34,6 @@ import java.util.regex.Pattern;
 public class CallManager {
     private static final String TAG = "CallMgr";
 
-    private static final Pattern PHONE_PATTERN = Pattern.compile("^\\+?[0-9]{10,15}$");
     private static final long GSM_CALL_GRACE_PERIOD_MS = 5000;
 
     private final Context context;
@@ -517,9 +514,9 @@ public class CallManager {
     }
 
     private boolean isValidPhoneNumber(String number) {
-        if (number == null || number.isEmpty()) return false;
-        Matcher matcher = PHONE_PATTERN.matcher(number);
-        return matcher.matches();
+        // Central policy (length / short-number toggle / allowlist) lives in GatewayConfig
+        // so calls and SMS share one rule.
+        return config.isValidDestination(number);
     }
 
     private void notifyStateChanged() {

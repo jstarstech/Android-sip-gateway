@@ -136,6 +136,11 @@ public class WebConfigServer extends NanoHTTPD {
             json.put("sim1_destination", sipPrefs.getString("sim1_destination", "101"));
             json.put("sim2_destination", sipPrefs.getString("sim2_destination", ""));
 
+            // Short-number dialing
+            json.put("allow_short_numbers", sipPrefs.getBoolean("allow_short_numbers", false));
+            json.put("min_number_length", sipPrefs.getInt("min_number_length", 3));
+            json.put("short_number_allowlist", sipPrefs.getString("short_number_allowlist", ""));
+
             // Audio settings
             SharedPreferences audioPrefs = context.getSharedPreferences("gsm_audio_config", Context.MODE_PRIVATE);
             json.put("audio_card", audioPrefs.getInt("card", 0));
@@ -243,6 +248,14 @@ public class WebConfigServer extends NanoHTTPD {
             if (json.has("sip_realm")) sipEditor.putString("sip_realm", json.getString("sip_realm"));
             if (json.has("sim1_destination")) sipEditor.putString("sim1_destination", json.getString("sim1_destination"));
             if (json.has("sim2_destination")) sipEditor.putString("sim2_destination", json.getString("sim2_destination"));
+
+            // Short-number dialing
+            if (json.has("allow_short_numbers")) sipEditor.putBoolean("allow_short_numbers", json.getBoolean("allow_short_numbers"));
+            if (json.has("min_number_length")) {
+                int min = Math.max(1, Math.min(json.getInt("min_number_length"), 15)); // clamp [1,15]
+                sipEditor.putInt("min_number_length", min);
+            }
+            if (json.has("short_number_allowlist")) sipEditor.putString("short_number_allowlist", json.getString("short_number_allowlist"));
             sipEditor.apply();
 
             // Save audio settings
