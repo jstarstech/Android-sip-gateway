@@ -45,6 +45,11 @@ public class GatewayConfig {
     private static final String DEFAULT_SIM1_DESTINATION = "";
     private static final String DEFAULT_SIM2_DESTINATION = "";
 
+    // ========== Short-number dialing defaults ==========
+    private static final boolean DEFAULT_ALLOW_SHORT_NUMBERS = false;
+    private static final int DEFAULT_MIN_NUMBER_LENGTH = 3;
+    private static final String DEFAULT_SHORT_NUMBER_ALLOWLIST = "";
+
     // ========== Default audio values ==========
     private static final int DEFAULT_AUDIO_CARD = 0;
     private static final String DEFAULT_MULTIMEDIA_ROUTE = "MultiMedia1";
@@ -62,6 +67,9 @@ public class GatewayConfig {
     private static final String KEY_INCOMING_CALL_MODE = "incoming_call_mode";
     private static final String KEY_BATTERY_LIMIT = "battery_limit";
     private static final String KEY_WEB_INTERFACE_ENABLED = "web_interface_enabled";
+    private static final String KEY_ALLOW_SHORT_NUMBERS = "allow_short_numbers";
+    private static final String KEY_MIN_NUMBER_LENGTH = "min_number_length";
+    private static final String KEY_SHORT_NUMBER_ALLOWLIST = "short_number_allowlist";
     private static final String KEY_AUDIO_CARD = "card";
     private static final String KEY_CAPTURE_DEVICE = "capture_device";
     private static final String KEY_PLAYBACK_DEVICE = "playback_device";
@@ -221,6 +229,72 @@ public class GatewayConfig {
         }
 
         return 1; // Default to SIM1
+    }
+
+    // ========== Short-number Dialing ==========
+
+    public boolean isAllowShortNumbers() {
+        return gatewayPrefs.getBoolean(KEY_ALLOW_SHORT_NUMBERS, DEFAULT_ALLOW_SHORT_NUMBERS);
+    }
+
+    public void setAllowShortNumbers(boolean enabled) {
+        gatewayPrefs.edit().putBoolean(KEY_ALLOW_SHORT_NUMBERS, enabled).apply();
+    }
+
+    /**
+     * Minimum allowed digit count for short numbers, clamped to [1, 15].
+     */
+    public int getMinNumberLength() {
+        int v = gatewayPrefs.getInt(KEY_MIN_NUMBER_LENGTH, DEFAULT_MIN_NUMBER_LENGTH);
+        return Math.max(1, Math.min(v, 15));
+    }
+
+    public void setMinNumberLength(int v) {
+        gatewayPrefs.edit().putInt(KEY_MIN_NUMBER_LENGTH, Math.max(1, Math.min(v, 15))).apply();
+    }
+
+    /**
+     * Comma-separated allowlist of permitted short numbers. Empty = no allowlist
+     * (all short numbers &gt;= min length allowed when short numbers are enabled).
+     */
+    public String getShortNumberAllowlist() {
+        return gatewayPrefs.getString(KEY_SHORT_NUMBER_ALLOWLIST, DEFAULT_SHORT_NUMBER_ALLOWLIST);
+    }
+
+    public void setShortNumberAllowlist(String csv) {
+        gatewayPrefs.edit().putString(KEY_SHORT_NUMBER_ALLOWLIST, csv == null ? "" : csv).apply();
+    }
+
+    /**
+     * Single source of truth for whether a destination number may be dialed / texted,
+     * used by both the call path (CallManager) and the SMS path (PjsipSipService).
+     *
+     * <p>Normal numbers (>= 10 digits, up to 15) are always allowed — unchanged
+     * behavior. Short numbers (< 10 digits) are blocked unless {@link
+     * #isAllowShortNumbers()} is on; when on, an optional allowlist restricts them to
+     * specific codes, otherwise any short number meeting the minimum length is allowed.
+     *
+     * @param number destination (digits, optional leading '+')
+     */
+    public boolean isValidDestination(String number) {
+        if (number == null || number.isEmpty()) return false;
+        if (!number.matches("^\\+?[0-9]{1,15}$")) return false;   // digits, optional +, max 15
+        String digits = number.startsWith("+") ? number.substring(1) : number;
+        if (digits.length() >= 10) return true;                   // normal numbers: unchanged
+
+        // --- short number (< 10 digits) ---
+        if (!isAllowShortNumbers()) return false;                 // OFF by default -> blocked
+
+        String csv = getShortNumberAllowlist();
+        if (csv != null && !csv.trim().isEmpty()) {               // allowlist set -> must be listed
+            for (String entry : csv.split(",")) {
+                String a = entry.trim();
+                if (a.startsWith("+")) a = a.substring(1);
+                if (!a.isEmpty() && a.equals(digits)) return true;
+            }
+            return false;
+        }
+        return digits.length() >= getMinNumberLength();           // else: blanket allow >= min
     }
 
     // ========== Call Settings ==========

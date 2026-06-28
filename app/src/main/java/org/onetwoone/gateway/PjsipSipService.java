@@ -582,7 +582,9 @@ public class PjsipSipService extends Service implements SipCallService {
         else if (cleaned.startsWith("sip:")) cleaned = cleaned.substring(4);
         int at = cleaned.indexOf('@');
         if (at > 0) cleaned = cleaned.substring(0, at);
-        if (cleaned.matches("^\\+?[0-9]{10,15}$")) return cleaned;
+        // Central policy (length / short-number toggle / allowlist) shared with the call path.
+        GatewayConfig cfg = (config != null) ? config : GatewayConfig.getInstance();
+        if (cfg.isValidDestination(cleaned)) return cleaned;
         return null;
     }
 

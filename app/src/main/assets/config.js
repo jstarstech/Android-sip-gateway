@@ -4,7 +4,8 @@ const CONFIG_FIELDS = [
     'sip_server', 'sip_port', 'sip_user', 'sip_password',
     'use_tls', 'sip_realm', 'sim1_destination', 'sim2_destination',
     'audio_card', 'audio_route', 'tx_gain', 'rx_gain', 'mute_preset',
-    'manual_mute_controls'
+    'manual_mute_controls',
+    'allow_short_numbers', 'min_number_length', 'short_number_allowlist'
 ];
 
 // Store detected controls and selected state
@@ -26,6 +27,9 @@ async function loadConfig() {
         document.getElementById('sip_realm').value = data.sip_realm || '';
         document.getElementById('sim1_destination').value = data.sim1_destination || '';
         document.getElementById('sim2_destination').value = data.sim2_destination || '';
+        document.getElementById('allow_short_numbers').checked = data.allow_short_numbers || false;
+        document.getElementById('min_number_length').value = data.min_number_length !== undefined ? data.min_number_length : 3;
+        document.getElementById('short_number_allowlist').value = data.short_number_allowlist || '';
         document.getElementById('audio_card').value = data.audio_card || 0;
         document.getElementById('audio_route').value = data.audio_route || 'MultiMedia1';
         document.getElementById('tx_gain').value = data.tx_gain !== undefined ? data.tx_gain : 0;
@@ -153,6 +157,9 @@ async function saveConfig(e) {
         sip_realm: document.getElementById('sip_realm').value,
         sim1_destination: document.getElementById('sim1_destination').value,
         sim2_destination: document.getElementById('sim2_destination').value,
+        allow_short_numbers: document.getElementById('allow_short_numbers').checked,
+        min_number_length: parseInt(document.getElementById('min_number_length').value) || 3,
+        short_number_allowlist: document.getElementById('short_number_allowlist').value,
         audio_card: parseInt(document.getElementById('audio_card').value) || 0,
         audio_route: document.getElementById('audio_route').value,
         tx_gain: parseFloat(document.getElementById('tx_gain').value) || 0,
